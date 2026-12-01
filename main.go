@@ -49,10 +49,14 @@ func run() error {
 	} else {
 		log.Print("NetFlow: выключен (не заданы NETFLOW_OS_*)")
 	}
+	addr, handler, err := apiListener(os.Getenv("LISTEN_HOST"), port, os.Getenv("API_TOKEN_FILE"), s.handler())
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go s.loop(ctx, time.Duration(interval)*time.Second)
-	server := &http.Server{Addr: fmt.Sprintf(":%d", port), Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	done := make(chan struct{})
 	go func() {
 		select {

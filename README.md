@@ -84,7 +84,11 @@ Findings can be accepted with a reason and a review date in `config.yml`.
 
 ```sh
 docker build -t path-engine .
-docker run --rm -p 49105:49105 \
+# Create a token once in a new private directory outside the repository.
+token_dir=$(mktemp -d)
+(umask 077 && openssl rand -hex 32 > "$token_dir/api-token")
+docker run --rm -p 127.0.0.1:49105:49105 -e LISTEN_HOST=0.0.0.0 \
+  -e API_TOKEN_FILE=/run/secrets/api-token -v "$token_dir/api-token:/run/secrets/api-token:ro" \
   -e PROMETHEUS_URL=http://prometheus:9090 \
   -v "$PWD/config.yml:/config.yml:ro" path-engine
 ```
@@ -94,11 +98,21 @@ docker run --rm -p 49105:49105 \
 | `PROMETHEUS_URL` | `http://prometheus:9090` | Source of network state |
 | `CONFIG_PATH` | `/config.yml` | Sites, protected networks, watched pairs |
 | `NETMAP_PATH` | `/netmap-config.json` | Optional manual L2 links for devices without LLDP |
+| `LISTEN_HOST` | `127.0.0.1` | Listener IP. Any non-loopback address requires an API token file. |
+| `API_TOKEN_FILE` | unset | Read-only file containing a random bearer token. When set, every route requires authentication, including health and metrics. |
 | `LISTEN_PORT` | `49105` | HTTP port |
 | `REFRESH_INTERVAL` | `120` | Audit period, seconds |
 | `WATCH_WINDOW` | `900` | Window for path change detection, seconds |
 | `NETFLOW_OS_URL`, `NETFLOW_OS_USER`, `NETFLOW_OS_PASSWORD` | unset | OpenSearch with NetFlow records; NetFlow is off without them |
 | `NETFLOW_INDEX` | `netflow_*` | Index pattern |
+
+For remote Grafana, terminate HTTPS at an authenticating reverse proxy. Restrict its clients
+to the intended Grafana identity (for example with mutual TLS), strip any incoming
+Authorization header and set a backend Bearer header from the token file. Keep the
+proxy-to-backend hop on the trusted host or inside a separately secured connection.
+Configure probes and metrics scrapers with the same access boundary. A native loopback
+listener without a token trusts other local processes. Restart the service and reload
+its clients when rotating the token.
 
 [config.yml](config.yml) is a commented example for a fictional network.
 
